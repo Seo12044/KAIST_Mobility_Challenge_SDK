@@ -268,25 +268,25 @@
               <strong id="linearVal">0.00</strong>
             </div>
             <div class="readout">
-              <span>Angular</span>
-              <strong id="angularVal">0.00</strong>
+              <span>Curvature</span>
+              <strong id="curvatureVal">0.00</strong>
             </div>
           </div>
         </section>
 
         <section class="panel controls">
           <div class="control">
-            <label for="linearScale">Linear scale</label>
+            <label for="maxSpeed">Max speed (m/s)</label>
             <div class="row">
-              <input id="linearScale" type="range" min="0" max="2" step="0.01" value="1.00">
-              <strong id="linearScaleVal">1.00</strong>
+              <input id="maxSpeed" type="range" min="0" max="5" step="0.01" value="1.00">
+              <strong id="maxSpeedVal">1.00</strong>
             </div>
           </div>
           <div class="control">
-            <label for="angularScale">Angular scale</label>
+            <label for="maxCurvature">Max curvature (1/m)</label>
             <div class="row">
-              <input id="angularScale" type="range" min="0" max="2" step="0.01" value="1.00">
-              <strong id="angularScaleVal">1.00</strong>
+              <input id="maxCurvature" type="range" min="0" max="3" step="0.01" value="1.00">
+              <strong id="maxCurvatureVal">1.00</strong>
             </div>
           </div>
           <div class="buttons">
@@ -306,11 +306,11 @@
       const pad = document.getElementById("pad");
       const stick = document.getElementById("stick");
       const linearVal = document.getElementById("linearVal");
-      const angularVal = document.getElementById("angularVal");
-      const linearScale = document.getElementById("linearScale");
-      const angularScale = document.getElementById("angularScale");
-      const linearScaleVal = document.getElementById("linearScaleVal");
-      const angularScaleVal = document.getElementById("angularScaleVal");
+      const curvatureVal = document.getElementById("curvatureVal");
+      const maxSpeed = document.getElementById("maxSpeed");
+      const maxCurvature = document.getElementById("maxCurvature");
+      const maxSpeedVal = document.getElementById("maxSpeedVal");
+      const maxCurvatureVal = document.getElementById("maxCurvatureVal");
       const armBtn = document.getElementById("armBtn");
       const stopBtn = document.getElementById("stopBtn");
       const connVal = document.getElementById("connVal");
@@ -321,7 +321,7 @@
       let armed = false;
       let active = false;
       let metrics = null;
-      let state = { linear: 0.0, angular: 0.0 };
+      let state = { linear: 0.0, curvature: 0.0 };
       let sentCount = 0;
       let lastRateTime = performance.now();
       let ws = null;
@@ -332,9 +332,9 @@
       const params = new URLSearchParams(window.location.search);
       const sendHz = Number(params.get("send_hz") || "300");
 
-      function updateScales() {
-        linearScaleVal.textContent = Number(linearScale.value).toFixed(2);
-        angularScaleVal.textContent = Number(angularScale.value).toFixed(2);
+      function updateLimits() {
+        maxSpeedVal.textContent = Number(maxSpeed.value).toFixed(2);
+        maxCurvatureVal.textContent = Number(maxCurvature.value).toFixed(2);
       }
 
       function setArmed(value) {
@@ -348,11 +348,11 @@
         }
       }
 
-      function setState(linear, angular) {
+      function setState(linear, curvature) {
         state.linear = linear;
-        state.angular = angular;
+        state.curvature = curvature;
         linearVal.textContent = linear.toFixed(2);
-        angularVal.textContent = angular.toFixed(2);
+        curvatureVal.textContent = curvature.toFixed(2);
       }
 
       function resetStick() {
@@ -386,17 +386,17 @@
         let nx = x / metrics.radius;
         let ny = y / metrics.radius;
         let linear = -ny;
-        let angular = -nx;
+        let curvature = -nx;
         if (Math.abs(linear) < deadzone) linear = 0.0;
-        if (Math.abs(angular) < deadzone) angular = 0.0;
-        linear *= Number(linearScale.value);
-        angular *= Number(angularScale.value);
+        if (Math.abs(curvature) < deadzone) curvature = 0.0;
+        linear *= Number(maxSpeed.value);
+        curvature *= Number(maxCurvature.value);
 
         if (!armed) {
           setState(0.0, 0.0);
           return;
         }
-        setState(linear, angular);
+        setState(linear, curvature);
       }
 
       pad.addEventListener("pointerdown", (event) => {
@@ -467,7 +467,7 @@
       }
 
       function sendCommand() {
-        const out = armed ? state : { linear: 0.0, angular: 0.0 };
+        const out = armed ? state : { linear: 0.0, curvature: 0.0 };
         const payload = JSON.stringify(out);
         if (ws && ws.readyState === WebSocket.OPEN) {
           ws.send(payload);
@@ -495,9 +495,9 @@
         lastRateTime = now;
       }, 1000);
 
-      updateScales();
-      linearScale.addEventListener("input", updateScales);
-      angularScale.addEventListener("input", updateScales);
+      updateLimits();
+      maxSpeed.addEventListener("input", updateLimits);
+      maxCurvature.addEventListener("input", updateLimits);
 
       connectWs();
 

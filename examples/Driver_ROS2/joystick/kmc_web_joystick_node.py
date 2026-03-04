@@ -71,11 +71,11 @@ class _Handler(BaseHTTPRequestHandler):
         try:
             payload = json.loads(raw.decode("utf-8")) if raw else {}
             linear = float(payload.get("linear", 0.0))
-            angular = float(payload.get("angular", 0.0))
+            curvature = float(payload.get("curvature", payload.get("angular", 0.0)))
         except (ValueError, TypeError, json.JSONDecodeError):
             self.send_error(400, "Bad JSON")
             return
-        node.set_command(linear, angular)
+        node.set_command(linear, curvature)
         self.send_response(204)
         self.end_headers()
 
@@ -188,10 +188,10 @@ class _Handler(BaseHTTPRequestHandler):
             try:
                 data = json.loads(payload.decode("utf-8"))
                 linear = float(data.get("linear", 0.0))
-                angular = float(data.get("angular", 0.0))
+                curvature = float(data.get("curvature", data.get("angular", 0.0)))
             except (ValueError, TypeError, json.JSONDecodeError):
                 continue
-            node.set_command(linear, angular)
+            node.set_command(linear, curvature)
 
 
 class KmcWebJoystickNode(Node):
@@ -208,8 +208,9 @@ class KmcWebJoystickNode(Node):
         self.declare_parameter("publish_hz", 50.0)
         self.declare_parameter("rate_publish_hz", 1.0)
         self.declare_parameter("command_timeout_ms", 200)
-        self.declare_parameter("linear_limit", 2.0)
-        self.declare_parameter("angular_limit", 2.0)
+        self.declare_parameter("linear_limit", 5.0)
+        self.declare_parameter("angular_limit", 3.0)
+        self.declare_parameter("curvature_limit", -1.0)
         self.declare_parameter("deadzone", 0.05)
 
         self.bind_address = self.get_parameter("bind_address").value
@@ -223,13 +224,19 @@ class KmcWebJoystickNode(Node):
         self.rate_publish_hz = float(self.get_parameter("rate_publish_hz").value)
         self.command_timeout_ms = int(self.get_parameter("command_timeout_ms").value)
         self.linear_limit = float(self.get_parameter("linear_limit").value)
-        self.angular_limit = float(self.get_parameter("angular_limit").value)
+        legacy_angular_limit = float(self.get_parameter("angular_limit").value)
+        configured_curvature_limit = float(self.get_parameter("curvature_limit").value)
+        self.curvature_limit = (
+            configured_curvature_limit
+            if configured_curvature_limit > 0.0
+            else legacy_angular_limit
+        )
         self.deadzone = float(self.get_parameter("deadzone").value)
         self.web_root = self._find_web_root(self.get_parameter("web_root").value)
 
         self._cmd_lock = threading.Lock()
         self._cmd_v = 0.0
-        self._cmd_w = 0.0
+        self._cmd_c = 0.0
         self._last_cmd_ts = None
         self.shutdown_event = threading.Event()
 
@@ -291,10 +298,10 @@ class KmcWebJoystickNode(Node):
         self.httpd_thread.start()
         self.get_logger().info(f"Web UI at http://{self.bind_address}:{self.http_port}")
 
-    def set_command(self, linear, angular):
+    def set_command(self, linear, curvature):
         with self._cmd_lock:
             self._cmd_v = float(linear)
-            self._cmd_w = float(angular)
+            self._cmd_c = float(curvature)
             self._last_cmd_ts = time.monotonic()
 
     def _apply_deadzone(self, value):
@@ -311,24 +318,25 @@ class KmcWebJoystickNode(Node):
         now = time.monotonic()
         with self._cmd_lock:
             linear = self._cmd_v
-            angular = self._cmd_w
+            curvature = self._cmd_c
             last_time = self._last_cmd_ts
 
         if last_time is None:
             linear = 0.0
-            angular = 0.0
+            curvature = 0.0
         elif self.command_timeout_ms > 0:
             timeout_s = self.command_timeout_ms / 1000.0
             if (now - last_time) > timeout_s:
                 linear = 0.0
-                angular = 0.0
+                curvature = 0.0
 
         linear = self._clamp(self._apply_deadzone(linear), self.linear_limit)
-        angular = self._clamp(self._apply_deadzone(angular), self.angular_limit)
+        curvature = self._clamp(self._apply_deadzone(curvature), self.curvature_limit)
+        omega = linear * curvature
 
         msg = Twist()
         msg.linear.x = linear
-        msg.angular.z = angular
+        msg.angular.z = omega
         self.cmd_pub.publish(msg)
         self._tx_samples += 1
 

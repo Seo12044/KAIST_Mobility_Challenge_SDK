@@ -118,12 +118,16 @@ Useful parameters:
 - `http_port` (int, default `8080`)
 - `cmd_topic` (string, default `cmd_vel`)
 - `command_timeout_ms` (int, default `200`)
-- `linear_limit` / `angular_limit` (double)
+- `linear_limit` (double, default `5.0`)
+- `curvature_limit` (double, optional; if <= 0 then uses `angular_limit`)
+- `angular_limit` (double, legacy fallback limit for curvature, default `3.0`)
 - `deadzone` (double, default `0.05`)
 - `web_root` (string, optional override for the `web` folder)
 
 ### kmc_web_joystick_node
 - Publish: `/cmd_vel` (`geometry_msgs/msg/Twist`)
+- Web command input uses `linear` + `curvature`.
+- Published `Twist` uses `linear.x = v`, `angular.z = omega = v * curvature`.
 - Publish: `/cmd_vel_tx_rate_hz` (`std_msgs/msg/Float32`)
 - Publish: `/driver_rx_rate_hz` (`std_msgs/msg/Float32`)
 - Subscribe: `/vehicle_speed` (`std_msgs/msg/Float32`)
